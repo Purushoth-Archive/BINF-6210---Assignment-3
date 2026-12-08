@@ -1,5 +1,5 @@
 ##***************************
-## Contributors: Purushoth Puvanendran, Ruhi Sajabi
+## Contributors: Purushoth Puvanendran, Ruhi Sajabi, Ivrandeep Kour
 ##
 ##***************************
 
