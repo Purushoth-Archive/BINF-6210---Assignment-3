@@ -6,10 +6,138 @@
 ## OBJECTIVE: This script explores whether lineage-specific mutations accumulated in shared transposable elements (TEs) across diverging Trichinella 
 ## species are distinct enough to classify a sequence's genome of origin.
 
-## _ Packages used -------
+## Packages used ------- 
 library(tidyverse)
 conflicted::conflicts_prefer(dplyr::filter())
 library(viridis)
-# + scale_color/fill_viridis_c/d()
 theme_set(theme_light())
-library(biostrings)
+library(stats)
+library(Biostrings)
+library(randomForest)
+library(muscle)
+
+## 1. Assign CSV Filenames to Variables -------
+df_spiralis <- read_csv("../data/GCA_001447595.1.csv") # Trichinella spiralis 
+df_nativa <- read_csv("../data/GCA_001447565.2.csv") # Trichinella nativa 
+df_britovi <- read_csv("../data/GCA_001447585.1.csv") # Trichinella britovi 
+df_pseudospiralis <- read_csv("../data/GCA_001447575.1.csv") # Trichinella pseudospiralis 
+df_murrelli <- read_csv("../data/GCA_001447425.1.csv") # Trichinella murrelli 
+df_nelsoni <- read_csv("../data/GCA_001447455.1.csv") # Trichinella nelsoni 
+df_spT8 <- read_csv("../data/GCA_001447745.1.csv") # Trichinella sp. T8 
+df_spT9 <- read_csv("../data/GCA_001447505.1.csv") # Trichinella sp. T9 
+df_papuae <- read_csv("../data/GCA_001447755.1.csv") # Trichinella papuae 
+df_zimbabwensis <- read_csv("../data/GCA_001447665.1.csv") # Trichinella zimbabwensis 
+df_patagoniensis <- read_csv("../data/GCA_001447655.1.csv") # Trichinella patagoniensis 
+df_spT6 <- read_csv("../data/GCA_001447435.1.csv") # Trichinella sp. T6 (T6)
+
+## 2. Loop Through Vectors -------
+
+## _Species ------
+df_list <- list(df_spiralis, df_nativa, df_britovi, df_pseudospiralis, df_murrelli, df_nelsoni, df_spT8, df_spT9,df_papuae, df_zimbabwensis, df_patagoniensis, df_spT6)
+
+taxon_names <- c( "spiralis", "nativa", "britovi", "pseudospiralis", "murrelli", "nelsoni", "spT8", "spT9", "papuae", "zimbabwensis", "patagoniensis", "spT6" )
+
+## _TE classes ------
+ls_non_te = c("simple_repeat", "Simple_repeat","Low_complexity", "Satellite", "rRNA", "snRNA", "ARTEFACT", "Unknown")
+
+ls_dna_transposon = c("DNA/hAT","DNA/hAT-Ac","DNA/MULE-MuDR","DNA/PIF-Harbinger","DNA/TcMar-ISRm11","DNA/TcMar-Mariner","DNA/TcMar-Pogo","DNA/TcMar-Tc1","DNA/TcMar-Tc4")
+
+ls_retrotransposon = c("LINE/CR1","LINE/RTE-BovB","LTR/Gypsy","LTR/Ngaro","LTR/Pao","PLE","PLE/Naiad","SINE/tRNA-Deu-L2","SINE/tRNA-RTE")
+
+
+## 3. Filtering out non-transposable elements from files ------
+for (i in 1:length(df_list)) { 
+  df_list[[i]] <- df_list[[i]] |> 
+    filter(matching_class %notin% ls_non_te) 
+}
+
+## 4. Exploratory k-mer Analysis Calibrated to Shortest Sequence ------
+missing.data <- 0.01
+
+# Find the shortest cleaned sequence length across all species in `df_list`
+k <- min(sapply(df_list, function(df) {
+  seqs <- str_remove_all(df$nucl_seq[!is.na(df$nucl_seq)], "^N+|^N+$|-")
+  seqs <- seqs[str_count(seqs, "N") <= (missing.data * str_count(df$nucl_seq[!is.na(df$nucl_seq)])) & str_length(seqs) > 0]
+  min(str_length(seqs))
+}))
+
+df_kmer_all <- tibble()
+
+for (i in 1:length(df_list)) {
+  # Clean sequences and tag with taxon name + broad TE category (DNA vs. Retrotransposon)
+  df_curr <- df_list[[i]] |>
+    filter(!is.na(nucl_seq)) |>
+    mutate(
+      taxon = taxon_names[i],
+      te_type = case_when(
+        matching_class %in% ls_dna_transposon  ~ "DNA Transposon",
+        matching_class %in% ls_retrotransposon ~ "Retrotransposon",
+        TRUE                                   ~ "Other"
+      ),
+      nucl_seq2 = str_remove_all(nucl_seq, "^N+|^N+$|-")
+    ) |>
+    filter(
+      str_count(nucl_seq2, "N") <= (missing.data * str_count(nucl_seq)),
+      str_length(nucl_seq2) >= k
+    )
+  
+  # Compute k-mer frequencies calibrated to the shortest sequence length (k)
+  dna_seqs  <- DNAStringSet(df_curr$nucl_seq2)
+  kmer_freq <- as.data.frame(oligonucleotideFrequency(dna_seqs, width = k, as.prob = TRUE))
+  
+  # Combine metadata + k-mer features for this species
+  df_curr_kmer <- bind_cols(
+    df_curr |> select(taxon, repeat_id, matching_class, te_type, perc_div),
+    kmer_freq
+  )
+  
+  df_kmer_all <- bind_rows(df_kmer_all, df_curr_kmer)
+}
+
+## _ Summary Table 1: Mean k-mer profile & divergence per species ------
+tbl_kmer_by_species <- df_kmer_all |>
+  group_by(taxon) |>
+  summarize(
+    n_sequences = n(),
+    mean_div    = round(mean(perc_div, na.rm = TRUE), 2),
+    across(where(is.numeric) & !c(n_sequences, mean_div, perc_div), \(x) round(mean(x, na.rm = TRUE), 5))
+  )
+
+## _ Summary Table 2: Top k-mers abundant within species yet variable across species ------
+# Combine high overall abundance (mean_freq) with strong between-species spread (sd_across_species)
+tbl_top_variable_kmers <- tbl_kmer_by_species |>
+  select(-n_sequences, -mean_div) |>
+  pivot_longer(cols = -taxon, names_to = "kmer", values_to = "mean_freq") |>
+  group_by(kmer) |>
+  summarize(
+    overall_mean      = round(mean(mean_freq), 5),
+    max_species_mean  = round(max(mean_freq), 5),
+    top_taxon         = taxon[which.max(mean_freq)],
+    sd_across_species = round(sd(mean_freq), 5),
+    # Score rewards motifs that are both abundant in at least one species AND variable across taxa
+    discrim_score     = round(max_species_mean * sd_across_species, 8)
+  ) |>
+  arrange(desc(discrim_score))
+
+print(head(tbl_top_variable_kmers, 15))
+
+## _ Exploratory Plot: Top 6 most abundant & variable k-mers across species ------
+top_6_kmers <- tbl_top_variable_kmers$kmer[1:6]
+
+p_kmer_explore <- df_kmer_all |>
+  select(taxon, te_type, all_of(top_6_kmers)) |>
+  pivot_longer(cols = all_of(top_6_kmers), names_to = "kmer", values_to = "freq") |>
+  ggplot(aes(x = taxon, y = freq, fill = taxon)) +
+  geom_boxplot(outlier.size = 0.4) +
+  facet_wrap(~ kmer, scales = "free_y") +
+  scale_fill_viridis_d() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(
+    title = paste0("Top 6 Abundant & Species-Variable TE ", k, "-mer Motifs"),
+    x = "Species (Taxon)",
+    y = paste0(k, "-mer Frequency"),
+    fill = "Taxon"
+  )
+
+p_kmer_explore
+ggsave("../output/p_kmer_explore.png", plot = p_kmer_explore, width = 12, height = 8)
