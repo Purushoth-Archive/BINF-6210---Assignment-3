@@ -320,25 +320,8 @@ Test_fraction <- 0.25
 number_of_trees <- 500
 random_seed <-6410
 #shared sequence table for both 4 and 6 mers lenght
-df_rf_raw <- bind_rows(lapply(seq_along(df_list), function(i) {
-+     df_list[[i]] |>
-+         filter(!is.na(nucl_seq)) |>
-+         mutate(
-+             taxon = taxon_names[i],
-+             te_type = case_when(
-+                 matching_class %in% ls_dna_transposon ~ "DNA Transposon",
-+                 matching_class %in% ls_retrotransposon ~ "Retrotransposon",
-+                 TRUE ~ "Other"
-+             ),
-+             nucl_seq = str_to_upper(
-+                 str_remove_all(nucl_seq, "^N+|N+$|-")
-+             ),
-+             sequence_length = str_length(nucl_seq)
-+         ) |>
-+         select(
-+             taxon, repeat_id, matching_class, te_type,
-+             nucl_seq, sequence_length
-+         )
-+ }))
 
-## Compare model performance.
+#JA# can someone check if theres a conflict between packages on their Computer ... if yes please visit my fork and add the section right after/labeled #CONFLICT FIX V1#
+#JA# also let me know if teh conflict fix works 
+##finish random forest
+## Next step is Compare model performance.
