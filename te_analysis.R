@@ -1,10 +1,13 @@
 ##***************************
-## Contributors: Purushoth Puvanendran, Ruhi Sajabi, Ivrandeep Kour
+## Contributors: Purushoth Puvanendran, Ruhi Sajabi, Ivrandeep Kour, Jordyn Anene
 ##
 ##***************************
 
 ## OBJECTIVE: This script explores whether lineage-specific mutations accumulated in shared transposable elements (TEs) across diverging Trichinella 
 ## species are distinct enough to classify a sequence's genome of origin.
+
+## Clear the Console ------- 
+rm(list = ls())
 
 ## Packages used ------- 
 library(tidyverse)
@@ -141,3 +144,58 @@ p_kmer_explore <- df_kmer_all |>
 
 p_kmer_explore
 ggsave("../output/p_kmer_explore.png", plot = p_kmer_explore, width = 12, height = 8)
+
+## _ Exploratory Plot 2: Top 6 most abundant & variable 4-mers across species ------
+#creating a seperate 4-mer object to not overwrite the 6-mers
+k_4 <- 4
+df_kmer_all_4 <- tibble()
+
+for (i in 1:length(df_list)) {
+  
+  # Cleaning and adding taxon/TE category below
+  df_curr <- df_list[[i]] |>
+    filter(!is.na(nucl_seq)) |>
+    mutate(
+      taxon = taxon_names[i],
+      te_type = case_when(
+        matching_class %in% ls_dna_transposon  ~ "DNA Transposon",
+        matching_class %in% ls_retrotransposon ~ "Retrotransposon",
+        TRUE                                   ~ "Other"
+      ),
+      nucl_seq2 = str_remove_all(nucl_seq, "^N+|^N+$|-")
+    ) |>
+    filter(
+      str_count(nucl_seq2, "N") <=
+        (missing.data * str_count(nucl_seq)),
+      str_length(nucl_seq2) >= k_4
+    )
+ # Calculating 4-mer frequencies below
+  dna_seqs_4 <- DNAStringSet(df_curr$nucl_seq2)
+  
+  kmer_freq_4 <- as.data.frame(
+    oligonucleotideFrequency(
+      dna_seqs_4,
+      width = k_4,
+      as.prob = TRUE
+    )
+  )
+  # Combining sequence information and the 4-mer feature's below
+  df_curr_kmer_4 <- bind_cols(
+    df_curr |>
+      select(taxon, repeat_id, matching_class, te_type, perc_div),
+    kmer_freq_4
+  )
+  
+  df_kmer_all_4 <- bind_rows(df_kmer_all_4, df_curr_kmer_4)
+}
+## Summary Table 4.1: Mean 4-mer Profile per Species ----
+tbl_kmer_by_species_4 <- df_kmer_all_4 |>
+  group_by(taxon) |>
+  summarize(
+    n_sequences = n(),
+    mean_div = round(mean(perc_div, na.rm = TRUE), 2),
+    across(
+      where(is.numeric) & !c(n_sequences, mean_div, perc_div),
+      \(x) round(mean(x, na.rm = TRUE), 5)
+    )
+  )
