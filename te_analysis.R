@@ -309,3 +309,7 @@ ggsave(
   width = 12,
   height = 8
 )
+
+#JA# Next step would be to prepare the sequences for classification, we want to use the same fragment lengths for every sequence condition.
+#JA# then combine filtered dataframes and models
+#JA# consider using a hidden markov model or a nucleotide markov along side the random forest for unique analysis
