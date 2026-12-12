@@ -199,3 +199,113 @@ tbl_kmer_by_species_4 <- df_kmer_all_4 |>
       \(x) round(mean(x, na.rm = TRUE), 5)
     )
   )
+#JA# The most common overall is ATAT/TATA 
+#JA# CACA/ACAC highest mean frequent in zimbabwensis
+#JA# TGTG/GTGT highest mean frquency in nativa 
+#JA# ATAT/TATA highest mean frequency in pseudospiralis
+
+## Summary Table 4.2: Top 4-mers Abundant and Variable Across Species ----
+
+tbl_top_variable_kmers_4 <- tbl_kmer_by_species_4 |>
+  select(-n_sequences, -mean_div) |>
+  pivot_longer(
+    cols = -taxon,
+    names_to = "kmer",
+    values_to = "mean_freq"
+  ) |>
+  group_by(kmer) |>
+  summarize(
+    overall_mean = round(mean(mean_freq), 5),
+    max_species_mean = round(max(mean_freq), 5),
+    top_taxon = taxon[which.max(mean_freq)],
+    sd_across_species = round(sd(mean_freq), 5),
+    discrim_score = round(max_species_mean * sd_across_species, 8)
+  ) |>
+  arrange(desc(discrim_score))
+
+print(head(tbl_top_variable_kmers_4, 15))
+## Exploratory Plot 2: Top 6 Abundant and Variable 4-mers Across Species ----
+
+top_6_kmers_4 <- tbl_top_variable_kmers_4$kmer[1:6]
+
+p_kmer_explore_4 <- df_kmer_all_4 |>
+  select(taxon, te_type, all_of(top_6_kmers_4)) |>
+  pivot_longer(
+    cols = all_of(top_6_kmers_4),
+    names_to = "kmer",
+    values_to = "freq"
+  ) |>
+  ggplot(aes(x = taxon, y = freq, fill = taxon)) +
+  geom_boxplot(outlier.size = 0.4) +
+  facet_wrap(~kmer, scales = "free_y") +
+  scale_fill_viridis_d() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(
+    title = "Top 6 Abundant and Species-Variable TE 4-mer Motifs",
+    x = "Species (Taxon)",
+    y = "4-mer Frequency",
+    fill = "Taxon"
+  )
+
+p_kmer_explore_4
+
+ggsave(
+  "../output/p_kmer_explore_4.png",
+  plot = p_kmer_explore_4,
+  width = 12,
+  height = 8
+)
+## Exploratory Plot 3: Compare top 4-mers and 6-mers by graphing against each other ----
+df_abundance_4mer <- df_kmer_all_4 |>
+  transmute(
+    taxon,
+    kmer_length = "4-mer",
+    mean_freq = rowMeans(
+      as.matrix(df_kmer_all_4[, top_6_kmers_4]),
+      na.rm = TRUE
+    )
+  )
+
+df_abundance_6mer <- df_kmer_all |>
+  transmute(
+    taxon,
+    kmer_length = "6-mer",
+    mean_freq = rowMeans(
+      as.matrix(df_kmer_all[, top_6_kmers]),
+      na.rm = TRUE
+    )
+  )
+
+df_kmer_abundance_compare <- bind_rows(
+  df_abundance_4mer,
+  df_abundance_6mer
+) |>
+  mutate(
+    taxon = factor(taxon, levels = taxon_names),
+    kmer_length = factor(kmer_length, levels = c("4-mer", "6-mer"))
+  )
+
+p_kmer_abundance_compare <- df_kmer_abundance_compare |>
+  ggplot(aes(x = taxon, y = mean_freq, fill = kmer_length)) +
+  geom_boxplot(
+    position = position_dodge(width = 0.8),
+    outlier.size = 0.3
+  ) +
+  scale_fill_viridis_d() +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(
+    title = "Comparison of 4-mer and 6-mer Abundance by Species",
+    x = "Species (Taxon)",
+    y = "Mean Frequency Across the Top 6 Motifs",
+    fill = "Motif Length"
+  )
+
+p_kmer_abundance_compare
+
+ggsave(
+  "../output/p_kmer_abundance_compare.png",
+  plot = p_kmer_abundance_compare,
+  width = 12,
+  height = 8
+)
