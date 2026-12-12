@@ -317,7 +317,7 @@ ggsave(
 ## 6. Random Forest Classification -------
 #comparing the 4-mers and 6-mers on the same sequences
 Test_fraction <- 0.25 
-number_of_trees <- 500
+number_of_trees <- 500 #see #JA time Note
 random_seed <-6410
 #shared sequence table for both 4 and 6 mers lenght
 
@@ -325,3 +325,4 @@ random_seed <-6410
 #JA# also let me know if teh conflict fix works 
 ##finish random forest
 ## Next step is Compare model performance.
+#JA Time NOte# if we are on a time crunch change the number of trees from 500 to 100
