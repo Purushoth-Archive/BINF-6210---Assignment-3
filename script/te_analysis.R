@@ -410,9 +410,11 @@ ggsave(
   height = 8,
   dpi = 300
 )
-#ADD TRAINIG SEQUENCE ABOVE
-## & Hidden  Markov Model ----------------------
+
+## 7 Hidden  Markov Model ----------------------
 #JA# adding explaination later
+#7.1 Data split for HMM
+set.seed(random_seed) #(use the same set set seed as before)
 train_index <- sample( #pick raqndom item
     seq_len(nrow(df_seq_all_4)),
   size = floor(
@@ -423,8 +425,16 @@ train_index <- sample( #pick raqndom item
 train_hmm <- df_seq_all_4[train_index, ] #train dataframe
 test_hmm <- df_seq_all-4[-train_index, ]#dataframe
 
-#7.1 Data split for HMM
-set.seed(random_seed) #(use the same as before)
+y_train_hmm <- factor(
+  train_hmm$taxon,
+  levels = taxon_names
+)
+
+y_test_hmm <- factor(
+  test_hmm$taxon,
+  levels = taxon_names
+)
+
 ## 7.2 Training of Genome-Specific Hidden Markov Models -------
 
 nucleotides <- c("A", "C", "G", "T", "|")
