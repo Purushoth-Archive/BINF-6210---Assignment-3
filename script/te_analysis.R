@@ -413,7 +413,34 @@ ggsave(
 
 ## 7 Hidden  Markov Model ----------------------
 #JA# adding explaination later
-#7.1 Data split for HMM
+#7.1  data prep for HMM
+df_seq_all_4 <- tibble() #JA# yes its blank on purpose
+for (i in seq_along(df_list)) {
+  df_curr <- df_list[[i]]
+  df_curr <- df_curr |>
+    filter(!is.na(nucl_seq)) #remove rows without sequences 
+  df_curr <- df_curr |>
+    mutate(
+      taxon = taxon_names[i],
+      nucl_seq2 = str_remove_all(nucl_seq, "^N+|N+$|-")
+    ) #add species name 
+  df_curr <- df_curr |>
+    filter(
+      str_count(nucl_seq2, "N") <=
+        missing.data * str_count(nucl_seq),
+      str_length(nucl_seq2) >= k_4
+    )
+   df_seq_curr <- df_curr |>
+    select(
+      taxon,
+      repeat_id,
+      sequence = nucl_seq2
+    ) #remove unneccarry coumns for HMM
+   df_seq_all_4 <- bind_rows(df_seq_all_4, df_seq_curr)
+}
+
+
+#7.2 Data split for HMM
 set.seed(random_seed) #(use the same set set seed as before)
 train_index <- sample( #pick raqndom item
     seq_len(nrow(df_seq_all_4)),
@@ -435,7 +462,7 @@ y_test_hmm <- factor(
   levels = taxon_names
 )
 
-## 7.2 Training of Genome-Specific Hidden Markov Models -------
+## 7.3 Training of Genome-Specific Hidden Markov Models -------
 
 nucleotides <- c("A", "C", "G", "T", "|")
 
