@@ -18,6 +18,10 @@ library(stats)
 library(Biostrings)
 library(randomForest)
 library(muscle)
+#install.packages("HiddenMarkov")
+#install.packages("HMM")
+library(HiddenMarkov)
+library(HMM)
 
 ## 1. Assign CSV Filenames to Variables -------
 df_spiralis <- read_csv("../data/GCA_001447595.1.csv") # Trichinella spiralis
@@ -412,6 +416,253 @@ ggsave(
 )
 
 
+## 7 Hidden  Markov Model ----------------------
+#JA# adding explaination later
+#7.1  data prep for HMM
+df_seq_all_4 <- tibble() #JA# yes its blank on purpose
+for (i in seq_along(df_list)) {
+  df_curr <- df_list[[i]]
+  df_curr <- df_curr |>
+    filter(!is.na(nucl_seq)) #remove rows without sequences 
+  df_curr <- df_curr |>
+    mutate(
+      taxon = taxon_names[i],
+      nucl_seq2 = str_remove_all(nucl_seq, "^N+|N+$|-")
+    ) #add species name 
+  df_curr <- df_curr |>
+    filter(
+      str_count(nucl_seq2, "N") <=
+        missing.data * str_count(nucl_seq),
+      str_length(nucl_seq2) >= k_4
+    )
+   df_seq_curr <- df_curr |>
+    select(
+      taxon,
+      repeat_id,
+      sequence = nucl_seq2
+    ) #remove unneccarry coumns for HMM
+   df_seq_all_4 <- bind_rows(df_seq_all_4, df_seq_curr)
+}
+
+
+#7.2 Data split for HMM
+set.seed(random_seed) #(use the same set set seed as before)
+train_index <- sample( #pick raqndom item
+    seq_len(nrow(df_seq_all_4)),
+  size = floor(
+    (1 - Test_fraction) * nrow(df_seq_all_4)
+  )
+)
+
+train_hmm <- df_seq_all_4[train_index, ] #train dataframe
+test_hmm <- df_seq_all_4[-train_index, ] #dataframe
+
+y_train_hmm <- factor(
+  train_hmm$taxon,
+  levels = taxon_names
+)
+
+y_test_hmm <- factor(
+  test_hmm$taxon,
+  levels = taxon_names
+)
+
+## 7.3 Training of Genome-Specific Hidden Markov Models -------
+
+nucleotides <- c("A", "C", "G", "T", "|")
+
+states <- c("State1", "State2")
+
+hmm_models <- list()
+
+for (taxon_name in taxon_names) {
+  
+  # Get training sequences for this taxon. #JA# need to use same traing as before ABOVE
+  taxon_sequences <- train_hmm |>
+    filter(taxon == taxon_name) |>
+    pull(sequence)
+  
+  # Remove unknown nucleotides.
+  taxon_sequences <- gsub(
+    "[^ACGT]",
+    "",
+    toupper(taxon_sequences)
+  )
+  
+  taxon_sequences <- taxon_sequences[
+    nchar(taxon_sequences) > 0
+  ]
+  
+  # Separate independent TE seq.'s
+  observations <- unlist(
+    lapply(
+      taxon_sequences,
+      function(sequence) {
+        c(
+          strsplit(sequence, "")[[1]],
+          "|"
+        )
+      }
+    ),
+    use.names = FALSE
+  )
+  
+  # Remove separator
+  observations <- observations[
+    -length(observations)
+  ]
+  
+  # Initial HMM probabilities
+  hmm_start <- initHMM(
+    States = states,
+    Symbols = nucleotides,
+    
+    startProbs = c(0.5, 0.5),
+    
+    transProbs = matrix(
+      c(0.9, 0.1,
+        0.1, 0.9),
+      nrow = 2,
+      byrow = TRUE
+    ),
+    
+    emissionProbs = matrix(
+      c(0.30, 0.25, 0.20, 0.15, 0.10, #JA# the C stands forf combine
+        0.15, 0.20, 0.25, 0.30, 0.10), #JA# These numbers are the probalities placed in the matrix
+      nrow = 2, #JA# organizes into matrix with 2 row
+      byrow = TRUE
+    )
+  )
+  
+  # Estimate HMM parameters #JA# this uses Baum-Welch
+  hmm_fit <- baumWelch(
+    hmm_start,
+    observations,
+    maxIterations = 50,
+    pseudoCount = 0.1
+  )
+  
+  # Save trained model.
+  hmm_models[[taxon_name]] <- hmm_fit$hmm
+}
+
+# Inspect trained models
+print(hmm_models)
+
+#7.4 Test Sequences HMM----
+get_log_likelihood <- function(model, sequence) { #this function is calcating how well the HMM fits the sequence
+   observations <- strsplit(sequence, "")[[1]] 
+    if (length(observations) == 0) {
+    return(-Inf)
+  } 
+    forward_probs <- forward(model, observations)
+ 
+  final_probs <- forward_probs[
+  ,
+  ncol(forward_probs)
+]
+
+  max_prob <- max(final_probs)
+    max_prob + log(sum(exp(final_probs - max_prob)))
+  }
+
+#scoring test sequences
+predictions <- sapply(
+  test_hmm$sequence,
+  function(sequence) { 
+     sequence <- gsub( #every test sequence to predict taxon
+      "[^ACGT]",
+      "",
+      toupper(sequence)
+    )
+    #JA# the next bit is safety code incase the letters are lowercase or if theres non A/C/G/T
+    if (nchar(sequence) == 0) {
+      return("Unclassified")
+    }
+    #if its broken you will see Unclassified after this
+    scores <- sapply(
+      hmm_models,
+      get_log_likelihood,
+      sequence = sequence
+    )
+     names(scores)[which.max(scores)] #sequence scores
+      }
+)
+pred_hmm <- factor(
+  predictions,
+  levels = c(taxon_names, "Unclassified")
+)
+print(pred_hmm)
+#7.5 Accuracy evaluation---
+cm_hmm <- table(
+  Actual = y_test_hmm,
+  Predicted = pred_hmm
+)
+
+print(cm_hmm)
+
+accuracy_hmm <- mean(
+  pred_hmm == as.character(y_test_hmm)
+)
+
+print(accuracy_hmm)
+
+## Normalize confusion matrix by actual taxon
+
+cm_hmm_df <- as.data.frame(
+  prop.table(cm_hmm, margin = 1)
+)
+
+## Generate heatmap
+
+p_cm_hmm <- ggplot(
+  cm_hmm_df,
+  aes(
+    x = Predicted,
+    y = Actual,
+    fill = Freq
+  )
+) +
+  geom_tile(color = "white") +
+  scale_fill_viridis_c(
+    labels = scales::label_percent()
+  ) +
+  labs(
+    title = "Taxon Classification Using Hidden Markov Models",
+    x = "Predicted Taxon",
+    y = "Actual Taxon",
+    fill = "Proportion"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+
+print(p_cm_hmm)
+
+ggsave(
+  "../output/p_confusion_matrix_hmm.png",
+  plot = p_cm_hmm,
+  width = 10,
+  height = 8,
+  dpi = 300
+)
+
+#7.6 compare the HMM and Random forest models
+model_comparison <- tibble(
+  Model = c(
+    "Random Forest 4-mer",
+    "Hidden Markov Model"
+  ),
+  Accuracy = c( #adds an accuracy column
+    accuracy_4,
+    accuracy_hmm
+  )
+)
+
+print(model_comparison)
 
 
 
