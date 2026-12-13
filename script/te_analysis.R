@@ -348,6 +348,7 @@ train_index <- sample(
   seq_len(nrow(x_4)),
   size = floor((1 - Test_fraction) * nrow(x_4))
 )
+train_index_rf <- train_index
 
 x_train_4 <- x_4[train_index, ]
 x_test_4  <- x_4[-train_index, ]
