@@ -420,8 +420,9 @@ train_index <- sample( #pick raqndom item
   )
 )
 
-train_hmm #train dataframe
-test_hmm #dataframe
+train_hmm <- df_seq_all_4[train_index, ] #train dataframe
+test_hmm <- df_seq_all-4[-train_index, ]#dataframe
+
 #7.1 Data split for HMM
 set.seed(random_seed) #(use the same as before)
 ## 7.2 Training of Genome-Specific Hidden Markov Models -------
