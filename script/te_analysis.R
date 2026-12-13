@@ -476,7 +476,7 @@ states <- c("State1", "State2")
 hmm_models <- list()
 
 for (taxon_name in taxon_names) {
-  
+  message("Training HMM for ", taxon_name) #JA# added this to save your mind. will send each taxon name during the loop while training
   # Get training sequences for this taxon. #JA# need to use same traing as before ABOVE
   taxon_sequences <- train_hmm |>
     filter(taxon == taxon_name) |>
