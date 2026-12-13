@@ -311,6 +311,7 @@ ggsave(
   width = 12,
   height = 8
 )
+#4-mers have higher frequency compared to 6-mers, which ismathematically expected, lots o f variation present within the species
 
 #JA# Next step would be to prepare the sequences for classification, we want to use the same fragment lengths for every sequence condition.
 #JA# then combine filtered dataframes and models
