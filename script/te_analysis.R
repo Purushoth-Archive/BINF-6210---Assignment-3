@@ -18,9 +18,10 @@ library(stats)
 library(Biostrings)
 library(randomForest)
 library(muscle)
-install.packages("HiddenMarkov")
+#install.packages("HiddenMarkov")
+#install.packages("HMM")
 library(HiddenMarkov)
-
+library(HMM)
 ## 1. Assign CSV Filenames to Variables -------
 df_spiralis <- read_csv("../data/GCA_001447595.1.csv") # Trichinella spiralis
 df_nativa <- read_csv("../data/GCA_001447565.2.csv") # Trichinella nativa 
@@ -452,7 +453,7 @@ train_index <- sample( #pick raqndom item
 )
 
 train_hmm <- df_seq_all_4[train_index, ] #train dataframe
-test_hmm <- df_seq_all-4[-train_index, ]#dataframe
+test_hmm <- df_seq_all_4[-train_index, ] #dataframe
 
 y_train_hmm <- factor(
   train_hmm$taxon,
@@ -546,8 +547,120 @@ for (taxon_name in taxon_names) {
 # Inspect trained models
 print(hmm_models)
 
+#7.4 Test Sequences HMM----
+get_log_likelihood <- function(model, sequence) { #this function is calcating how well the HMM fits the sequence
+   observations <- strsplit(sequence, "")[[1]] #break our sequence into letters
+    if (length(observations) == 0) {
+    return(-Inf)
+  } #no letters score negative infinity btw, to make it an unuasable match
+    forward_probs <- forward(model, observations)
+ 
+  final_probs <- forward_probs[
+  ,
+  ncol(forward_probs)
+]
 
+  max_prob <- max(final_probs)
+    max_prob + log(sum(exp(final_probs - max_prob)))
+  }
 
+#scoring test sequences
+predictions <- sapply(
+  test_hmm$sequence,
+  function(sequence) { 
+     sequence <- gsub( #every test sequence to predict taxon
+      "[^ACGT]",
+      "",
+      toupper(sequence)
+    )
+    #JA# the next bit is safety code incase the letters are lowercase or if theres non A/C/G/T
+    if (nchar(sequence) == 0) {
+      return("Unclassified")
+    }
+    #if its broken you will see Unclassified after this
+    scores <- sapply(
+      hmm_models,
+      get_log_likelihood,
+      sequence = sequence
+    )
+     names(scores)[which.max(scores)] #sequence scores
+      }
+)
+pred_hmm <- factor(
+  predictions,
+  levels = c(taxon_names, "Unclassified")
+)
+print(pred_hmm)
+#7.5 Accuracy evaluation---
+cm_hmm <- table(
+  Actual = y_test_hmm,
+  Predicted = pred_hmm
+)
+
+print(cm_hmm)
+
+accuracy_hmm <- mean(
+  pred_hmm == as.character(y_test_hmm)
+)
+
+print(accuracy_hmm)
+
+## Normalize confusion matrix by actual taxon
+
+cm_hmm_df <- as.data.frame(
+  prop.table(cm_hmm, margin = 1)
+)
+
+## Generate heatmap
+
+p_cm_hmm <- ggplot(
+  cm_hmm_df,
+  aes(
+    x = Predicted,
+    y = Actual,
+    fill = Freq
+  )
+) +
+  geom_tile(color = "white") +
+  scale_fill_viridis_c(
+    labels = scales::label_percent()
+  ) +
+  labs(
+    title = "Taxon Classification Using Hidden Markov Models",
+    x = "Predicted Taxon",
+    y = "Actual Taxon",
+    fill = "Proportion"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+
+print(p_cm_hmm)
+
+ggsave(
+  "../output/p_confusion_matrix_hmm.png",
+  plot = p_cm_hmm,
+  width = 10,
+  height = 8,
+  dpi = 300
+)
+
+#7.6 compare the HMM and Random forest models
+model_comparison <- tibble(
+  Model = c(
+    "Random Forest 4-mer",
+    "Hidden Markov Model"
+  ),
+  Accuracy = c( #adds an accuracy column
+    accuracy_4,
+    accuracy_hmm
+  )
+)
+
+print(model_comparison)
 
 
 
