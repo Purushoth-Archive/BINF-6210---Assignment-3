@@ -550,50 +550,62 @@ for (taxon_name in taxon_names) {
 print(hmm_models)
 
 #7.4 Test Sequences HMM----
-get_log_likelihood <- function(model, sequence) { #this function is calcating how well the HMM fits the sequence
-   observations <- strsplit(sequence, "")[[1]] 
-    if (length(observations) == 0) {
-    return(-Inf)
-  } 
-    forward_probs <- forward(model, observations)
- 
-  final_probs <- forward_probs[
-  ,
-  ncol(forward_probs)
-]
 
-  max_prob <- max(final_probs)
-    max_prob + log(sum(exp(final_probs - max_prob)))
+get_log_likelihood <- function(model, sequence) {
+  # Calculate how well the HMM fits the sequence.
+  observations <- strsplit(sequence, "")[[1]]
+
+  if (length(observations) == 0) {
+    return(-Inf)
   }
 
-#scoring test sequences
+  forward_probs <- HMM::forward(model, observations)
+
+  final_probs <- forward_probs[
+    ,
+    ncol(forward_probs)
+  ]
+
+  max_prob <- max(final_probs)
+
+  max_prob + log(
+    sum(exp(final_probs - max_prob))
+  )
+}
+
+# Score the test sequences.
 predictions <- sapply(
   test_hmm$sequence,
-  function(sequence) { 
-     sequence <- gsub( #every test sequence to predict taxon
+  function(sequence) {
+    sequence <- gsub(
       "[^ACGT]",
       "",
       toupper(sequence)
     )
-    #JA# the next bit is safety code incase the letters are lowercase or if theres non A/C/G/T
+
     if (nchar(sequence) == 0) {
       return("Unclassified")
     }
-    #if its broken you will see Unclassified after this
+
     scores <- sapply(
       hmm_models,
       get_log_likelihood,
       sequence = sequence
     )
-     names(scores)[which.max(scores)] #sequence scores
-      }
+
+    names(scores)[which.max(scores)]
+  }
 )
+
 pred_hmm <- factor(
   predictions,
   levels = c(taxon_names, "Unclassified")
 )
+
 print(pred_hmm)
+
 #7.5 Accuracy evaluation---
+
 cm_hmm <- table(
   Actual = y_test_hmm,
   Predicted = pred_hmm
