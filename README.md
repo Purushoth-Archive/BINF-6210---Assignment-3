@@ -3,4 +3,5 @@ This group project explores if DNA sequence patterns in Transposons can help  id
 The project compares two approaches: Random Forest and Hidden Markov Model
 
 The Random Forest uses 4-mer frequencies to calculate DNA sequence 
-The hidden Markov model uses DNA letters in the sequence order and scores each sequence against taxon-specific models
+
+The Hidden Markov model uses DNA letters in the sequence order and scores each sequence against taxon-specific models
