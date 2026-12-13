@@ -346,12 +346,14 @@ train_index <- sample(
   size = floor((1 - Test_fraction) * nrow(x_4))
 )
 
-x_train_4 <- x_4[train_index, ]
-x_test_4  <- x_4[-train_index, ]
+train_index_rf <- train_index
+
+x_train_4 <- x_4[train_index_rf, ]
+x_test_4  <- x_4[-train_index_rf, ]
 
 
-y_train <- y[train_index]
-y_test  <- y[-train_index]
+y_train <- y[train_index_rf]
+y_test  <- y[-train_index_rf]
 
 ## 6.4 Random Forest Using 4-mers -------
 number_of_trees <- 100
