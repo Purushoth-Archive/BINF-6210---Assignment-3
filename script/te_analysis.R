@@ -549,10 +549,10 @@ print(hmm_models)
 
 #7.4 Test Sequences HMM----
 get_log_likelihood <- function(model, sequence) { #this function is calcating how well the HMM fits the sequence
-   observations <- strsplit(sequence, "")[[1]] #break our sequence into letters
+   observations <- strsplit(sequence, "")[[1]] 
     if (length(observations) == 0) {
     return(-Inf)
-  } #no letters score negative infinity btw, to make it an unuasable match
+  } 
     forward_probs <- forward(model, observations)
  
   final_probs <- forward_probs[
