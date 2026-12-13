@@ -677,6 +677,27 @@ model_comparison <- tibble(
 print(model_comparison)
 
 
+print(model_comparison)
+#graph the comparison
+ggplot(model_comparison, aes(x = Model, y = Accuracy, fill = Model)) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(label = scales::percent(Accuracy, accuracy = 0.1)),
+    vjust = -0.5
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent(),
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    title = "Accuracy: Random Forest vs. Hidden Markov Model",
+    x = NULL,
+    y = "Accuracy"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+
 
 
 
