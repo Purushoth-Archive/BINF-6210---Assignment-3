@@ -446,9 +446,11 @@ for (i in seq_along(df_list)) {
 
 
 #7.2 Data split for HMM
+
+#7.2 Data split for HMM
 set.seed(random_seed) #(use the same set set seed as before)
 train_index <- sample( #pick raqndom item
-    seq_len(nrow(df_seq_all_4)),
+  seq_len(nrow(df_seq_all_4)),
   size = floor(
     (1 - Test_fraction) * nrow(df_seq_all_4)
   )
@@ -554,20 +556,20 @@ print(hmm_models)
 get_log_likelihood <- function(model, sequence) {
   # Calculate how well the HMM fits the sequence.
   observations <- strsplit(sequence, "")[[1]]
-
+  
   if (length(observations) == 0) {
     return(-Inf)
   }
-
+  
   forward_probs <- HMM::forward(model, observations)
-
+  
   final_probs <- forward_probs[
     ,
     ncol(forward_probs)
   ]
-
+  
   max_prob <- max(final_probs)
-
+  
   max_prob + log(
     sum(exp(final_probs - max_prob))
   )
@@ -582,17 +584,17 @@ predictions <- sapply(
       "",
       toupper(sequence)
     )
-
+    
     if (nchar(sequence) == 0) {
       return("Unclassified")
     }
-
+    
     scores <- sapply(
       hmm_models,
       get_log_likelihood,
       sequence = sequence
     )
-
+    
     names(scores)[which.max(scores)]
   }
 )
