@@ -18,6 +18,8 @@ library(stats)
 library(Biostrings)
 library(randomForest)
 library(muscle)
+install.packages("HiddenMarkov")
+library(HiddenMarkov)
 
 ## 1. Assign CSV Filenames to Variables -------
 df_spiralis <- read_csv("../data/GCA_001447595.1.csv") # Trichinella spiralis
@@ -408,7 +410,88 @@ ggsave(
   height = 8,
   dpi = 300
 )
+#ADD TRAINIG SEQUENCE ABOVE
+## 6 Training of Genome-Specific Hidden Markov Models -------
 
+nucleotides <- c("A", "C", "G", "T", "|")
+
+states <- c("State1", "State2")
+
+hmm_models <- list()
+
+for (taxon_name in taxon_names) {
+  
+  # Get training sequences for this taxon. #JA# need to use same traing as before ABOVE
+  taxon_sequences <- train_hmm |>
+    filter(taxon == taxon_name) |>
+    pull(sequence)
+  
+  # Remove unknown nucleotides.
+  taxon_sequences <- gsub(
+    "[^ACGT]",
+    "",
+    toupper(taxon_sequences)
+  )
+  
+  taxon_sequences <- taxon_sequences[
+    nchar(taxon_sequences) > 0
+  ]
+  
+  # Separate independent TE seq.'s
+  observations <- unlist(
+    lapply(
+      taxon_sequences,
+      function(sequence) {
+        c(
+          strsplit(sequence, "")[[1]],
+          "|"
+        )
+      }
+    ),
+    use.names = FALSE
+  )
+  
+  # Remove separator
+  observations <- observations[
+    -length(observations)
+  ]
+  
+  # Initial HMM probabilities
+  hmm_start <- initHMM(
+    States = states,
+    Symbols = nucleotides,
+    
+    startProbs = c(0.5, 0.5),
+    
+    transProbs = matrix(
+      c(0.9, 0.1,
+        0.1, 0.9),
+      nrow = 2,
+      byrow = TRUE
+    ),
+    
+    emissionProbs = matrix(
+      c(0.30, 0.25, 0.20, 0.15, 0.10, #JA# the C stands forf combine
+        0.15, 0.20, 0.25, 0.30, 0.10), #JA# These numbers are the probalities placed in the matrix
+      nrow = 2, #JA# organizes into matrix with 2 row
+      byrow = TRUE
+    )
+  )
+  
+  # Estimate HMM parameters #JA# this uses Baum-Welch
+  hmm_fit <- baumWelch(
+    hmm_start,
+    observations,
+    maxIterations = 50,
+    pseudoCount = 0.1
+  )
+  
+  # Save trained model.
+  hmm_models[[taxon_name]] <- hmm_fit$hmm
+}
+
+# Inspect trained models
+print(hmm_models)
 
 
 
