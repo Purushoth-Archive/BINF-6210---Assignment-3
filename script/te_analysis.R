@@ -411,7 +411,20 @@ ggsave(
   dpi = 300
 )
 #ADD TRAINIG SEQUENCE ABOVE
-## 6 Training of Genome-Specific Hidden Markov Models -------
+## & Hidden  Markov Model ----------------------
+#JA# adding explaination later
+train_index <- sample( #pick raqndom item
+    seq_len(nrow(df_seq_all_4)),
+  size = floor(
+    (1 - Test_fraction) * nrow(df_seq_all_4)
+  )
+)
+
+train_hmm #train dataframe
+test_hmm #dataframe
+#7.1 Data split for HMM
+set.seed(random_seed) #(use the same as before)
+## 7.2 Training of Genome-Specific Hidden Markov Models -------
 
 nucleotides <- c("A", "C", "G", "T", "|")
 
